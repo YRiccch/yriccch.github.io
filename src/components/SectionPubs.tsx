@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import * as m from 'motion/react-m'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { FileText, BookOpen, Link2, Image as ImageIcon } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import { FileText, BookOpen, Link2, Image as ImageIcon, ZoomIn, X } from 'lucide-react'
 import { acceptedPublications, underReviewPublications } from '../data/publications'
 import type { Publication, PubLink } from '../data/publications'
 import { Letter3DSwap } from './Letter3DSwap'
@@ -9,24 +12,24 @@ import { useLocale } from '../hooks/useLocale'
 import { imageSource } from '../data/imageSources'
 
 /**
- * Publications Section：桌面左侧文字、右侧封面；手机标题占整行，作者等信息与小封面并排。
- * 封面使用白底、完整显示不裁剪。缩略图来源 public/pubs/<id>.png，
- * 可在 publications.ts 的 thumbnail 字段里覆盖默认路径或扩展名。
+ * Publications Section：
+ * 左侧自然排布的 3 层信息结构（标题 → 不拆名作者行 → Venue 徽章 + 链接操作），
+ * 右侧带统一细边框与白底留白的定宽缩略图窗（点击可放大查看高清系统图）。
  */
 
 function IconFor({ kind }: { kind: PubLink['kind'] }) {
   switch (kind) {
     case 'doi':
-      return <Link2 size={14} />
+      return <Link2 size={13} />
     case 'journal':
     case 'paper':
-      return <FileText size={14} />
+      return <FileText size={13} />
     case 'arxiv':
-      return <BookOpen size={14} />
+      return <BookOpen size={13} />
     case 'project':
-      return <GithubIcon size={14} />
+      return <GithubIcon size={13} />
     default:
-      return <Link2 size={14} />
+      return <Link2 size={13} />
   }
 }
 
@@ -34,29 +37,61 @@ function thumbnailSrc(pub: Publication): string {
   return pub.thumbnail ?? `/pubs/${pub.id}.png`
 }
 
-function PubThumb({ pub }: { pub: Publication }) {
+/**
+ * Keep each author's first and last name together on the same line while
+ * preserving break opportunities at commas and "and".
+ */
+function formatAuthorsHtml(html: string): string {
+  return html
+    .split(/(,\s*|\s+and\s+)/)
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment
+      return segment.replace(/ (?![^<]*>)/g, '\u00a0')
+    })
+    .join('')
+}
+
+function PubThumb({
+  pub,
+  onPreview,
+}: {
+  pub: Publication
+  onPreview: (pub: Publication) => void
+}) {
   const [broken, setBroken] = useState(false)
   const src = thumbnailSrc(pub)
 
   if (broken) {
     return (
-      <div className="aspect-video w-full overflow-hidden rounded-md bg-white flex items-center justify-center text-fg-tertiary">
+      <div className="pub-thumb-frame aspect-video w-full overflow-hidden rounded-lg bg-white flex items-center justify-center text-fg-tertiary">
         <ImageIcon size={20} />
       </div>
     )
   }
+
   return (
-    <div className="aspect-video w-full overflow-hidden rounded-md bg-white">
+    <button
+      type="button"
+      onClick={() => onPreview(pub)}
+      aria-label={pub.title}
+      className="pub-thumb-frame group/thumb relative block aspect-video w-full cursor-zoom-in overflow-hidden rounded-lg bg-white p-1.5 text-left"
+    >
       <img
         {...imageSource(src)}
-        sizes="(max-width: 700px) 7rem, (max-width: 750px) calc((100vw - 76px) * 0.382), 258px"
+        sizes="(max-width: 700px) 7.25rem, 200px"
         alt={pub.title}
         loading="lazy"
         decoding="async"
-        className="block h-full w-full object-contain"
+        className="block h-full w-full object-contain transition-transform duration-300 ease-out group-hover/thumb:scale-[1.03]"
         onError={() => setBroken(true)}
       />
-    </div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-opacity duration-200 group-hover/thumb:opacity-100 max-[700px]:hidden"
+      >
+        <ZoomIn size={11} />
+      </span>
+    </button>
   )
 }
 
@@ -66,15 +101,16 @@ function PubTitle({ pub }: { pub: Publication }) {
   const remainingTitle = canReplace
     ? pub.title.slice(logo.replaces.length)
     : pub.title
+  const tightLogo = remainingTitle.startsWith(':')
 
   return (
-    <h3 className="m-0 mb-2 text-[1.02rem] font-semibold leading-[1.4] text-accent max-[700px]:col-span-2 max-[700px]:mb-0">
+    <h3 className="m-0 mb-1.5 [text-wrap:normal] text-[0.98rem] font-semibold leading-[1.45] text-fg-strong max-[700px]:col-span-2 max-[700px]:mb-0">
       {canReplace && (
         <img
           src={logo.src}
           alt={logo.alt}
           decoding="async"
-          className="publication-title-logo"
+          className={`publication-title-logo${tightLogo ? ' publication-title-logo--tight' : ''}`}
           style={{
             height: `${logo.heightEm ?? 1.04}em`,
             verticalAlign: `${logo.baselineEm ?? -0.14}em`,
@@ -86,78 +122,174 @@ function PubTitle({ pub }: { pub: Publication }) {
   )
 }
 
-function PublicationList({ items }: { items: Publication[] }) {
+function PubFigureLightbox({
+  pub,
+  onClose,
+}: {
+  pub: Publication | null
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const { L } = useLocale()
+
+  useEffect(() => {
+    if (!pub) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [pub, onClose])
+
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <AnimatePresence>
+      {pub && (
+        <m.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label={pub.title}
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onClose()
+            }}
+            aria-label={t('life.close')}
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white transition-colors hover:border-white/60 hover:bg-white/15"
+          >
+            <X size={18} />
+          </button>
+          <m.figure
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.94, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="m-0 flex max-h-[88vh] max-w-[min(980px,92vw)] flex-col items-center gap-3"
+          >
+            <div className="overflow-hidden rounded-xl bg-white p-3 shadow-2xl">
+              <img
+                src={thumbnailSrc(pub)}
+                alt={pub.title}
+                decoding="async"
+                className="block max-h-[72vh] w-auto max-w-full object-contain"
+              />
+            </div>
+            <figcaption className="max-w-[68ch] text-center">
+              <span className="block text-sm font-medium text-white/95">
+                {pub.title}
+              </span>
+              <span className="mt-0.5 block text-xs text-white/65">
+                {typeof pub.venue === 'string' ? pub.venue : L(pub.venue)}
+              </span>
+            </figcaption>
+          </m.figure>
+        </m.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  )
+}
+
+function PublicationList({
+  items,
+  onPreview,
+}: {
+  items: Publication[]
+  onPreview: (pub: Publication) => void
+}) {
   const { t } = useTranslation()
   const { L } = useLocale()
 
   return (
-    <div className="flex flex-col gap-10 max-[700px]:gap-6">
-      {items.map((pub) => (
-        <article
-          key={pub.id}
-          className="relative grid grid-cols-[minmax(0,618fr)_minmax(0,382fr)] items-start gap-7 max-[700px]:grid-cols-[minmax(0,1fr)_7rem] max-[700px]:gap-x-4 max-[700px]:gap-y-3 max-[700px]:pb-6 max-[700px]:after:absolute max-[700px]:after:inset-x-6 max-[700px]:after:bottom-0 max-[700px]:after:h-px max-[700px]:after:bg-line max-[700px]:after:content-[''] max-[700px]:last:pb-0 max-[700px]:last:after:hidden"
-        >
-          <div className="min-w-0 max-[700px]:contents">
-            <PubTitle pub={pub} />
-            <div className="min-w-0">
-              <p
-                className="m-0 text-[0.86rem] leading-[1.55] text-fg-secondary"
-                dangerouslySetInnerHTML={{ __html: pub.authorsHtml }}
-              />
-              <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <span className="text-[0.78rem] italic text-fg-tertiary">
-                  {typeof pub.venue === 'string' ? pub.venue : L(pub.venue)}
-                </span>
-                {pub.links.map((link) => (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-[0.72rem] leading-none text-fg-secondary transition-colors hover:border-accent hover:text-accent active:scale-[0.98]"
+    <div className="flex flex-col">
+      {items.map((pub) => {
+        const venueLabel = typeof pub.venue === 'string' ? pub.venue : L(pub.venue)
+        const isAccepted = pub.status === 'accepted'
+
+        return (
+          <article
+            key={pub.id}
+            className="pub-item grid grid-cols-[minmax(0,1fr)_12.5rem] items-start gap-x-6 py-6 first:pt-0 last:pb-0 max-[700px]:grid-cols-[minmax(0,1fr)_7.25rem] max-[700px]:gap-x-4 max-[700px]:gap-y-2.5 max-[700px]:py-5"
+          >
+            <div className="min-w-0 max-[700px]:contents">
+              <PubTitle pub={pub} />
+              <div className="min-w-0">
+                <p
+                  className="pub-authors m-0 [text-wrap:normal] text-[0.82rem] leading-[1.6] text-fg-secondary"
+                  dangerouslySetInnerHTML={{
+                    __html: formatAuthorsHtml(pub.authorsHtml),
+                  }}
+                />
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span
+                    className={
+                      'text-[0.78rem] leading-snug ' +
+                      (isAccepted ? 'pub-venue-accepted' : 'pub-venue-preprint')
+                    }
                   >
-                    <IconFor kind={link.kind} />
-                    <Letter3DSwap text={link.label ? L(link.label) : t(`pubs.links.${link.kind}`)} />
-                  </a>
-                ))}
+                    {venueLabel}
+                  </span>
+                  {pub.links.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-px bg-line max-[520px]:hidden"
+                    />
+                  )}
+                  {pub.links.map((link) => (
+                    <a
+                      key={link.url}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pub-link inline-flex items-center gap-1 text-[0.76rem] font-medium leading-snug"
+                    >
+                      <IconFor kind={link.kind} />
+                      <Letter3DSwap
+                        text={link.label ? L(link.label) : t(`pubs.links.${link.kind}`)}
+                      />
+                    </a>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
 
-          <PubThumb pub={pub} />
-        </article>
-      ))}
+            <PubThumb pub={pub} onPreview={onPreview} />
+          </article>
+        )
+      })}
     </div>
   )
 }
 
 export default function SectionPubs() {
   const { t } = useTranslation()
+  const [previewPub, setPreviewPub] = useState<Publication | null>(null)
   const hasUnderReview = underReviewPublications.length > 0
 
   return (
     <>
-      <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="mb-7 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="m-0 text-[1.35rem] font-semibold text-fg-strong">
           <Letter3DSwap text={t('pubs.title')} />
         </h2>
-        {/* <a
-          href="/paper-reading/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1 text-[0.72rem] leading-none text-fg-secondary transition-colors hover:border-accent hover:text-accent active:scale-[0.98]"
-        >
-          <BookOpen size={14} aria-hidden="true" />
-          <Letter3DSwap text={t('pubs.readInChinese')} />
-        </a> */}
       </div>
 
-      <PublicationList items={acceptedPublications} />
+      <PublicationList items={acceptedPublications} onPreview={setPreviewPub} />
 
       {hasUnderReview && (
         <>
           <div
-            className="my-10 flex items-center gap-4 text-xs font-medium text-fg-tertiary"
+            className="my-7 flex items-center gap-3.5 text-[0.72rem] font-medium uppercase tracking-[0.08em] text-fg-tertiary"
             role="separator"
             aria-label={t('pubs.underReview')}
           >
@@ -165,9 +297,11 @@ export default function SectionPubs() {
             <span className="whitespace-nowrap">{t('pubs.underReview')}</span>
             <span className="h-px flex-1 bg-line" />
           </div>
-          <PublicationList items={underReviewPublications} />
+          <PublicationList items={underReviewPublications} onPreview={setPreviewPub} />
         </>
       )}
+
+      <PubFigureLightbox pub={previewPub} onClose={() => setPreviewPub(null)} />
     </>
   )
 }

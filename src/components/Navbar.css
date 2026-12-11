@@ -53,7 +53,7 @@ html.dark .mobile-nav {
   list-style: none;
 }
 
-.mobile-nav-links::before {
+.mobile-nav-links:has([aria-current])::before {
   content: '';
   position: absolute;
   inset-block: 5px;

@@ -70,8 +70,8 @@ const _publications: Publication[] = [
       src: '/pubslogo/compovistalogo.svg',
       alt: 'CompoVista',
       replaces: 'CompoVista',
-      heightEm: 1.62,
-      baselineEm: -0.28,
+      heightEm: 1.42,
+      baselineEm: -0.24,
     },
     authorsHtml:
       'Dekun Qian<sup>*</sup>, <b>Ruiqi Yu<sup>*</sup></b>, Li Ye, Yize Li, Fengling Zheng, Caihong Wang, Yigang Wang, Jinchang Li and Zhiguang Zhou',

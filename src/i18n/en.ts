@@ -42,6 +42,13 @@ export default {
   },
   timeline: {
     title: 'Timeline',
+    categories: {
+      paper: 'Publication',
+      milestone: 'Milestone',
+      award: 'Honor',
+      build: 'Build',
+    },
+    close: 'Close details',
   },
   pubs: {
     title: 'Publications',
@@ -69,6 +76,10 @@ export default {
     download: 'Download',
     tryItNow: 'Try it now',
     opensInNewTab: 'opens in a new tab',
+  },
+  playground: {
+    title: 'Playground',
+    empty: 'No experiment on display yet.',
   },
   footer: {
     rights: 'All rights reserved.',

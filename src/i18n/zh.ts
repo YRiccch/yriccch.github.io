@@ -40,6 +40,13 @@ export default {
   },
   timeline: {
     title: '我的时间线',
+    categories: {
+      paper: '研究论文',
+      milestone: '学术经历',
+      award: '荣誉获奖',
+      build: '独立作品',
+    },
+    close: '关闭详情',
   },
   pubs: {
     title: '相关论文',
@@ -67,6 +74,10 @@ export default {
     download: '下载',
     tryItNow: '立即体验',
     opensInNewTab: '在新标签页打开',
+  },
+  playground: {
+    title: '交互实验场',
+    empty: '暂无正在预览的效果。',
   },
   footer: {
     rights: '保留所有权利。',

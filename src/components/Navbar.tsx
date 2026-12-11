@@ -100,7 +100,7 @@ export default function Navbar() {
   const location = useLocation()
   const navigate = useNavigate()
 
-  const [activeId, setActiveId] = useState<string>(SECTION_IDS.about)
+  const [activeSectionId, setActiveSectionId] = useState<string>(SECTION_IDS.about)
   const [showBackTop, setShowBackTop] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const observerRef = useRef<IntersectionObserver | null>(null)
@@ -153,6 +153,9 @@ export default function Navbar() {
 
   const themeTitle = isDark ? t('actions.switchToLight') : t('actions.switchToDark')
   const onHomeRoute = location.pathname === ROUTES.home
+  const activeId = onHomeRoute
+    ? activeSectionId
+    : NAV_ITEMS.find((item) => item.kind === 'route' && item.path === location.pathname)?.id
 
   /* ------- 跳转逻辑 ------- */
   const navigateTo = (item: NavItem) => {
@@ -191,17 +194,9 @@ export default function Navbar() {
       observerRef.current.disconnect()
       observerRef.current = null
     }
-    if (!onHomeRoute) {
-      const routeItem = NAV_ITEMS.find(
-        (n) => n.kind === 'route' && n.path === location.pathname,
-      )
-      const routeFrame = requestAnimationFrame(() => {
-        setActiveId(routeItem ? routeItem.id : SECTION_IDS.about)
-      })
-      return () => cancelAnimationFrame(routeFrame)
-    }
+    if (!onHomeRoute) return
     const homeFrame = requestAnimationFrame(() =>
-      setActiveId(SECTION_IDS.about),
+      setActiveSectionId(SECTION_IDS.about),
     )
 
     // 延迟到 DOM 就绪
@@ -223,7 +218,7 @@ export default function Navbar() {
           })
           // Observer entries only contain changes; retain sections still in view.
           const firstVisible = sections.find((section) => visibleSections.has(section))
-          if (firstVisible) setActiveId(firstVisible.id)
+          if (firstVisible) setActiveSectionId(firstVisible.id)
         },
         { rootMargin: `-${topOffset}px 0px ${NAVIGATION.observerBottomMargin} 0px`, threshold: 0 },
       )
@@ -241,7 +236,7 @@ export default function Navbar() {
       clearTimeout(setupTimerId)
       observerRef.current?.disconnect()
     }
-  }, [onHomeRoute, location.pathname])
+  }, [onHomeRoute])
 
   /* ------- 滚动监听：是否显示"回到顶部"；接近顶部时 active = about ------- */
   useEffect(() => {
@@ -255,7 +250,7 @@ export default function Navbar() {
         onHomeRoute &&
         scrollY < NAVIGATION.homeActivationThreshold
       ) {
-        setActiveId(SECTION_IDS.about)
+        setActiveSectionId(SECTION_IDS.about)
       }
     }
 

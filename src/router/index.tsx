@@ -21,6 +21,10 @@ const router = createHashRouter([
         path: ROUTES.gadgets,
         lazy: async () => ({ Component: (await import('../views/GadgetsView')).default }),
       },
+      {
+        path: ROUTES.playground,
+        lazy: async () => ({ Component: (await import('../views/PlaygroundView')).default }),
+      },
       // 兜底：任何未知路径回首页
       { path: ROUTES.fallback, element: <HomeView /> },
     ],

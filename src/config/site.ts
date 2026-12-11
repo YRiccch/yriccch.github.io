@@ -9,6 +9,7 @@ export const ROUTES = {
   home: '/',
   life: '/life',
   gadgets: '/gadgets',
+  playground: '/playground',
   fallback: '*',
 } as const
 
